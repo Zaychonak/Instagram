@@ -1,0 +1,15 @@
+.env
+frontend/node_modules/
+frontend/dist/
+backend/staticfiles/
+svet/
+*.zip
+*.tar.gz
+.local/
+__pycache__/
+*.pyc
+backend/media/
+.venv/
+
+venv/
+*.sqlite3

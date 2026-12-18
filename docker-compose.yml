@@ -1,0 +1,65 @@
+name: instagram
+x-api: &api
+  build: ./backend
+  environment: &env
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+    DJANGO_SECRET_FILE: /run/instagram/key
+    POSTGRES_DB: instagram
+    POSTGRES_USER: instagram
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-instagram-db}
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: 5432
+    REDIS_URL: redis://redis:6379/0
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,django,fast
+  volumes:
+    - appkeys:/run/instagram
+    - uploads:/app/media
+    - static:/app/staticfiles
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: instagram
+      POSTGRES_USER: instagram
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-instagram-db}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "instagram"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  init:
+    <<: *api
+    command: sh -ec 'python manage.py migrate && python manage.py collectstatic --noinput && python manage.py seed_db'
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  django:
+    <<: *api
+    command: uvicorn config.asgi:application --host 0.0.0.0 --port 8000
+    depends_on:
+      init: {condition: service_completed_successfully}
+  fast:
+    <<: *api
+    command: uvicorn feed.main:app --host 0.0.0.0 --port 8001
+    depends_on:
+      init: {condition: service_completed_successfully}
+  web:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    ports: ["127.0.0.1:8080:80"]
+    volumes: [static:/srv/static:ro]
+    depends_on: [django, fast]
+volumes:
+  uploads:
+  static:
+  pg:
+  appkeys:
